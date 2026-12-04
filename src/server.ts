@@ -7,6 +7,7 @@ interface EvenementsClient {
     "rejoindre-salle": (nomSalle: unknown) => void;
     "ouvrir-sondage": (donnees: unknown) => void;
     "cloturer-sondage": (nomSalle: unknown) => void;
+    voter: (donnees: unknown) => void;
 }
 
 interface EvenementsServeur {
@@ -17,6 +18,9 @@ interface EvenementsServeur {
     "erreur-sondage": (message: string) => void;
     "sondage-cloture": (resultats: ResultatsFinaux) => void;
     "resultats-finaux": (resultats: ResultatsFinaux) => void;
+    "sondage-actuel": (sondage: EtatSondage | null) => void;
+    "vote-accepte": (pollId: Poll["id"]) => void;
+    "erreur-vote": (message: string) => void;
 }
 
 interface DonneesSocket {
@@ -36,6 +40,15 @@ interface ResultatsFinaux {
     choices: { choice: string; votes: number }[];
 }
 
+interface EtatSondage extends ResultatsFinaux {
+    open: boolean;
+}
+
+interface DemandeVote {
+    pollId: unknown;
+    choice: unknown;
+}
+
 const salles = ["salle-1", "salle-2", "salle-3"] as const;
 const sondages: Poll[] = [];
 const votes: Vote[] = [];
@@ -47,6 +60,24 @@ function estListeDeChoix(valeur: unknown): valeur is string[] {
     return valeur.length >= 2 && valeur.length <= 4 && valeur.every(
         (choix: unknown) => typeof choix === "string" && choix.trim() !== "",
     );
+}
+
+function calculerResultats(sondage: Poll): ResultatsFinaux {
+    return {
+        pollId: sondage.id,
+        room: sondage.room,
+        question: sondage.question,
+        choices: sondage.choices.map((choice) => ({
+            choice,
+            votes: votes.filter(
+                (vote) => vote.pollId === sondage.id && vote.choice === choice,
+            ).length,
+        })),
+    };
+}
+
+function creerEtatSondage(sondage: Poll): EtatSondage {
+    return { ...calculerResultats(sondage), open: sondage.open };
 }
 
 const app = express();
@@ -125,6 +156,7 @@ animateurs.on("connection", (socket) => {
         prochainIdSondage += 1;
         sondages.push(sondage);
         socket.emit("sondage-ouvert", sondage);
+        io.to(salle).emit("sondage-actuel", creerEtatSondage(sondage));
     });
 
     socket.on("cloturer-sondage", (nomSalle) => {
@@ -145,19 +177,10 @@ animateurs.on("connection", (socket) => {
         }
 
         sondage.open = false;
-        const resultats: ResultatsFinaux = {
-            pollId: sondage.id,
-            room: sondage.room,
-            question: sondage.question,
-            choices: sondage.choices.map((choice) => ({
-                choice,
-                votes: votes.filter(
-                    (vote) => vote.pollId === sondage.id && vote.choice === choice,
-                ).length,
-            })),
-        };
+        const resultats = calculerResultats(sondage);
 
         io.to(salle).emit("resultats-finaux", resultats);
+        io.to(salle).emit("sondage-actuel", null);
         socket.emit("sondage-cloture", resultats);
     });
 });
@@ -215,6 +238,63 @@ io.on("connection", (socket) => {
         socket.data.participant.room = salle;
         socket.emit("salle-rejointe", salle);
         envoyerListePresences(salle);
+
+        const sondageOuvert = sondages.find(
+            (sondage) => sondage.room === salle && sondage.open,
+        );
+        socket.emit(
+            "sondage-actuel",
+            sondageOuvert ? creerEtatSondage(sondageOuvert) : null,
+        );
+    });
+
+    socket.on("voter", (donnees) => {
+        if (typeof donnees !== "object" || donnees === null) {
+            socket.emit("erreur-vote", "Les données du vote sont invalides.");
+            return;
+        }
+
+        const demande = donnees as DemandeVote;
+        const sondage = sondages.find((sondageEnregistre) => sondageEnregistre.id === demande.pollId);
+
+        if (!sondage) {
+            socket.emit("erreur-vote", "Ce sondage n'existe pas.");
+            return;
+        }
+
+        if (!sondage.open) {
+            socket.emit("erreur-vote", "Le sondage est clos.");
+            return;
+        }
+
+        if (socket.data.participant.room !== sondage.room) {
+            socket.emit("erreur-vote", "Vous n'êtes pas dans la salle du sondage.");
+            return;
+        }
+
+        if (typeof demande.choice !== "string" || !sondage.choices.includes(demande.choice)) {
+            socket.emit("erreur-vote", "Ce choix n'existe pas dans le sondage.");
+            return;
+        }
+
+        const pseudoDejaVote = votes.some(
+            (vote) =>
+                vote.pollId === sondage.id &&
+                vote.pseudo.toLowerCase() === socket.data.participant.pseudo.toLowerCase(),
+        );
+
+        if (pseudoDejaVote) {
+            socket.emit("erreur-vote", "Vous avez déjà voté pour ce sondage.");
+            return;
+        }
+
+        votes.push({
+            pollId: sondage.id,
+            pseudo: socket.data.participant.pseudo,
+            choice: demande.choice,
+        });
+        socket.emit("vote-accepte", sondage.id);
+        io.to(sondage.room).emit("sondage-actuel", creerEtatSondage(sondage));
     });
 
     socket.on("disconnect", () => {

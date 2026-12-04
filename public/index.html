@@ -33,6 +33,19 @@
         <p id="question-resultats"></p>
         <ul id="liste-resultats"></ul>
       </section>
+      <section id="section-sondage-actuel" hidden>
+        <h2 id="question-sondage-actuel"></h2>
+        <form id="formulaire-vote">
+          <fieldset>
+            <legend>Votre choix</legend>
+            <div id="choix-vote"></div>
+          </fieldset>
+          <button type="submit">Voter</button>
+        </form>
+        <p id="message-vote" role="status" aria-live="polite"></p>
+        <h3>Résultats actuels</h3>
+        <ul id="liste-resultats-actuels"></ul>
+      </section>
     </main>
 
     <main id="espace-animateur" hidden>
@@ -96,6 +109,18 @@
       const sectionResultats = document.querySelector("#section-resultats");
       const questionResultats = document.querySelector("#question-resultats");
       const listeResultats = document.querySelector("#liste-resultats");
+      const sectionSondageActuel = document.querySelector(
+        "#section-sondage-actuel",
+      );
+      const questionSondageActuel = document.querySelector(
+        "#question-sondage-actuel",
+      );
+      const formulaireVote = document.querySelector("#formulaire-vote");
+      const choixVote = document.querySelector("#choix-vote");
+      const messageVote = document.querySelector("#message-vote");
+      const listeResultatsActuels = document.querySelector(
+        "#liste-resultats-actuels",
+      );
       const formulaireAnimateur = document.querySelector(
         "#connexion-animateur",
       );
@@ -109,6 +134,56 @@
       const salleACloturer = document.querySelector("#salle-a-cloturer");
       let socket;
       let socketAnimateur;
+      let sondageActuelId = null;
+      let voteAccepte = false;
+
+      function afficherChoixEtResultats(liste, choix) {
+        liste.replaceChildren();
+
+        for (const resultat of choix) {
+          const element = document.createElement("li");
+          element.textContent = `${resultat.choice} : ${resultat.votes} vote(s)`;
+          liste.append(element);
+        }
+      }
+
+      function afficherSondageActuel(sondage) {
+        if (sondage === null) {
+          sectionSondageActuel.hidden = true;
+          sondageActuelId = null;
+          voteAccepte = false;
+          return;
+        }
+
+        sectionSondageActuel.hidden = false;
+        questionSondageActuel.textContent = sondage.question;
+
+        if (sondageActuelId !== sondage.pollId) {
+          sondageActuelId = sondage.pollId;
+          voteAccepte = false;
+          messageVote.textContent = "";
+        }
+
+        const choixSelectionne = choixVote.querySelector(
+          "input[name='choix-vote']:checked",
+        )?.value;
+        choixVote.replaceChildren();
+
+        for (const choix of sondage.choices) {
+          const label = document.createElement("label");
+          const radio = document.createElement("input");
+          radio.type = "radio";
+          radio.name = "choix-vote";
+          radio.value = choix.choice;
+          radio.required = true;
+          radio.checked = choixSelectionne === choix.choice;
+          label.append(radio, document.createTextNode(choix.choice));
+          choixVote.append(label);
+        }
+
+        formulaireVote.hidden = !sondage.open || voteAccepte;
+        afficherChoixEtResultats(listeResultatsActuels, sondage.choices);
+      }
 
       formulaire.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -153,13 +228,23 @@
         socket.on("resultats-finaux", (resultats) => {
           sectionResultats.hidden = false;
           questionResultats.textContent = resultats.question;
-          listeResultats.replaceChildren();
+          afficherChoixEtResultats(listeResultats, resultats.choices);
+        });
 
-          for (const resultat of resultats.choices) {
-            const element = document.createElement("li");
-            element.textContent = `${resultat.choice} : ${resultat.votes} vote(s)`;
-            listeResultats.append(element);
-          }
+        socket.on("sondage-actuel", (sondage) => {
+          afficherSondageActuel(sondage);
+        });
+
+        socket.on("vote-accepte", (pollId) => {
+          if (pollId !== sondageActuelId) return;
+
+          voteAccepte = true;
+          formulaireVote.hidden = true;
+          messageVote.textContent = "Vote accepté.";
+        });
+
+        socket.on("erreur-vote", (erreur) => {
+          messageVote.textContent = erreur;
         });
       });
 
@@ -172,6 +257,30 @@
         }
 
         socket.emit("rejoindre-salle", champSalle.value);
+      });
+
+      formulaireVote.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        if (!socket || !socket.connected || sondageActuelId === null) {
+          messageVote.textContent = "Aucun sondage ouvert dans votre salle.";
+          return;
+        }
+
+        const choixSelectionne = choixVote.querySelector(
+          "input[name='choix-vote']:checked",
+        );
+
+        if (!choixSelectionne) {
+          messageVote.textContent = "Sélectionnez un choix.";
+          return;
+        }
+
+        socket.emit("voter", {
+          pollId: sondageActuelId,
+          choice: choixSelectionne.value,
+        });
+        messageVote.textContent = "Envoi du vote...";
       });
 
       formulaireAnimateur.addEventListener("submit", (event) => {
