@@ -43,6 +43,20 @@
         <button type="submit">Se connecter</button>
       </form>
       <p id="message-animateur" role="status" aria-live="polite"></p>
+      <form id="ouvrir-sondage" hidden>
+        <label for="salle-sondage">Salle</label>
+        <select id="salle-sondage" required>
+          <option value="">Sélectionner une salle</option>
+          <option value="salle-1">Salle 1</option>
+          <option value="salle-2">Salle 2</option>
+          <option value="salle-3">Salle 3</option>
+        </select>
+        <label for="question-sondage">Question</label>
+        <input id="question-sondage" required />
+        <label for="choix-sondage">Choix, un par ligne</label>
+        <textarea id="choix-sondage" rows="4" required></textarea>
+        <button type="submit">Ouvrir le sondage</button>
+      </form>
     </main>
 
     <script src="/socket.io/socket.io.js"></script>
@@ -69,6 +83,10 @@
       );
       const champToken = document.querySelector("#token-animateur");
       const messageAnimateur = document.querySelector("#message-animateur");
+      const formulaireSondage = document.querySelector("#ouvrir-sondage");
+      const salleSondage = document.querySelector("#salle-sondage");
+      const questionSondage = document.querySelector("#question-sondage");
+      const choixSondage = document.querySelector("#choix-sondage");
       let socket;
       let socketAnimateur;
 
@@ -138,12 +156,43 @@
         socketAnimateur.on("connect", () => {
           messageAnimateur.textContent = "Accès animateur autorisé.";
           formulaireAnimateur.hidden = true;
+          formulaireSondage.hidden = false;
         });
 
         socketAnimateur.on("connect_error", (error) => {
           messageAnimateur.textContent = error.message;
           socketAnimateur.disconnect();
         });
+
+        socketAnimateur.on("sondage-ouvert", (sondage) => {
+          messageAnimateur.textContent = `Sondage ${sondage.id} ouvert dans ${sondage.room}.`;
+        });
+
+        socketAnimateur.on("erreur-sondage", (erreur) => {
+          messageAnimateur.textContent = erreur;
+        });
+      });
+
+      formulaireSondage.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        if (!socketAnimateur || !socketAnimateur.connected) {
+          messageAnimateur.textContent =
+            "Vous devez être connecté comme animateur.";
+          return;
+        }
+
+        const choix = choixSondage.value
+          .split(/\r?\n/)
+          .map((valeur) => valeur.trim())
+          .filter((valeur) => valeur !== "");
+
+        socketAnimateur.emit("ouvrir-sondage", {
+          room: salleSondage.value,
+          question: questionSondage.value,
+          choices: choix,
+        });
+        messageAnimateur.textContent = "Ouverture du sondage...";
       });
     </script>
   </body>

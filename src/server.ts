@@ -1,23 +1,42 @@
 import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import type { Participant } from "./types.js";
+import type { Participant, Poll } from "./types.js";
 
 interface EvenementsClient {
     "rejoindre-salle": (nomSalle: unknown) => void;
+    "ouvrir-sondage": (donnees: unknown) => void;
 }
 
 interface EvenementsServeur {
     "salle-rejointe": (nomSalle: string) => void;
     "erreur-salle": (message: string) => void;
     "liste-presences": (pseudos: string[]) => void;
+    "sondage-ouvert": (sondage: Poll) => void;
+    "erreur-sondage": (message: string) => void;
 }
 
 interface DonneesSocket {
     participant: Participant;
 }
 
+interface DemandeSondage {
+    room: unknown;
+    question: unknown;
+    choices: unknown;
+}
+
 const salles = ["salle-1", "salle-2", "salle-3"] as const;
+const sondages: Poll[] = [];
+let prochainIdSondage = 1;
+
+function estListeDeChoix(valeur: unknown): valeur is string[] {
+    if (!Array.isArray(valeur)) return false;
+
+    return valeur.length >= 2 && valeur.length <= 4 && valeur.every(
+        (choix: unknown) => typeof choix === "string" && choix.trim() !== "",
+    );
+}
 
 const app = express();
 app.use(express.json());
@@ -49,6 +68,53 @@ animateurs.use((socket, next) => {
     }
 
     next();
+});
+
+animateurs.on("connection", (socket) => {
+    socket.on("ouvrir-sondage", (donnees) => {
+        if (typeof donnees !== "object" || donnees === null) {
+            socket.emit("erreur-sondage", "Les données du sondage sont invalides.");
+            return;
+        }
+
+        const demande = donnees as DemandeSondage;
+        const salle = salles.find((salleDisponible) => salleDisponible === demande.room);
+
+        if (salle === undefined) {
+            socket.emit("erreur-sondage", "La salle sélectionnée est invalide.");
+            return;
+        }
+
+        if (typeof demande.question !== "string" || demande.question.trim() === "") {
+            socket.emit("erreur-sondage", "La question ne peut pas être vide.");
+            return;
+        }
+
+        if (!estListeDeChoix(demande.choices)) {
+            socket.emit("erreur-sondage", "Le sondage doit contenir de 2 à 4 choix non vides.");
+            return;
+        }
+
+        const sondageDejaOuvert = sondages.some(
+            (sondage) => sondage.room === salle && sondage.open,
+        );
+
+        if (sondageDejaOuvert) {
+            socket.emit("erreur-sondage", "Un sondage est déjà ouvert dans cette salle.");
+            return;
+        }
+
+        const sondage: Poll = {
+            id: prochainIdSondage,
+            room: salle,
+            question: demande.question.trim(),
+            choices: demande.choices.map((choix) => choix.trim()),
+            open: true,
+        };
+        prochainIdSondage += 1;
+        sondages.push(sondage);
+        socket.emit("sondage-ouvert", sondage);
+    });
 });
 
 function envoyerListePresences(nomSalle: string) {
