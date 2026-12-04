@@ -1,9 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Document</title>
+    <title>Connexion participant</title>
   </head>
-  <body></body>
+  <body>
+    <h1>Connexion participant</h1>
+    <form id="connexion">
+      <label for="pseudo">Votre pseudo</label>
+      <input id="pseudo" name="pseudo" autocomplete="nickname" />
+      <button type="submit">Se connecter</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const formulaire = document.querySelector("#connexion");
+      const champPseudo = document.querySelector("#pseudo");
+      const message = document.querySelector("#message");
+      let socket;
+
+      formulaire.addEventListener("submit", (event) => {
+        event.preventDefault();
+        message.textContent = "Connexion en cours...";
+
+        if (socket) socket.disconnect();
+
+        socket = io({
+          auth: { pseudo: champPseudo.value },
+          transports: ["websocket"],
+        });
+
+        socket.on("connect", () => {
+          message.textContent = "Vous êtes connecté.";
+        });
+
+        socket.on("connect_error", (error) => {
+          message.textContent = error.message;
+          socket.disconnect();
+        });
+      });
+    </script>
+  </body>
 </html>
