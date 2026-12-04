@@ -22,13 +22,34 @@ const salles = ["salle-1", "salle-2", "salle-3"] as const;
 const app = express();
 app.use(express.json());
 app.use(express.static("public"));
+app.get("/admin", (_request, response) => {
+    response.sendFile("index.html", { root: "public" });
+});
 
 const server = createServer(app);
 const io = new Server<EvenementsClient, EvenementsServeur, never, DonneesSocket>(server, {
     transports: ["websocket"],
 });
+const animateurs = io.of("/admin");
 const pseudosConnectes: string[] = [];
 const participants: Participant[] = [];
+
+animateurs.use((socket, next) => {
+    const tokenRecu: unknown = socket.handshake.auth.token;
+    const tokenAttendu = process.env.ADMIN_TOKEN;
+
+    if (!tokenAttendu || tokenAttendu.trim() === "") {
+        next(new Error("L'accès animateur n'est pas configuré sur le serveur."));
+        return;
+    }
+
+    if (typeof tokenRecu !== "string" || tokenRecu !== tokenAttendu) {
+        next(new Error("Token animateur incorrect."));
+        return;
+    }
+
+    next();
+});
 
 function envoyerListePresences(nomSalle: string) {
     const pseudos = participants

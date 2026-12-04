@@ -1,5 +1,7 @@
 services:
   app:
     build: .
+    environment:
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-token-admin-test}"
     ports:
       - "3000:3000"

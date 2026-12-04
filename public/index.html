@@ -6,29 +6,57 @@
     <title>Connexion participant</title>
   </head>
   <body>
-    <h1>Connexion participant</h1>
-    <form id="connexion">
-      <label for="pseudo">Votre pseudo</label>
-      <input id="pseudo" name="pseudo" autocomplete="nickname" />
-      <button type="submit">Se connecter</button>
-    </form>
-    <p id="message" role="status" aria-live="polite"></p>
-    <form id="rejoindre-salle" hidden>
-      <label for="nom-salle">Choisir une salle</label>
-      <select id="nom-salle" required>
-        <option value="">Sélectionner une salle</option>
-        <option value="salle-1">Salle 1</option>
-        <option value="salle-2">Salle 2</option>
-        <option value="salle-3">Salle 3</option>
-      </select>
-      <button type="submit">Rejoindre ou changer de salle</button>
-    </form>
-    <p id="salle-actuelle" role="status" aria-live="polite"></p>
-    <h2>Présents dans cette salle</h2>
-    <ul id="liste-presences" aria-live="polite"></ul>
+    <main id="espace-participant">
+      <h1>Connexion participant</h1>
+      <p><a href="/admin">Espace animateur</a></p>
+      <form id="connexion">
+        <label for="pseudo">Votre pseudo</label>
+        <input id="pseudo" name="pseudo" autocomplete="nickname" />
+        <button type="submit">Se connecter</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+      <form id="rejoindre-salle" hidden>
+        <label for="nom-salle">Choisir une salle</label>
+        <select id="nom-salle" required>
+          <option value="">Sélectionner une salle</option>
+          <option value="salle-1">Salle 1</option>
+          <option value="salle-2">Salle 2</option>
+          <option value="salle-3">Salle 3</option>
+        </select>
+        <button type="submit">Rejoindre ou changer de salle</button>
+      </form>
+      <p id="salle-actuelle" role="status" aria-live="polite"></p>
+      <h2>Présents dans cette salle</h2>
+      <ul id="liste-presences" aria-live="polite"></ul>
+    </main>
+
+    <main id="espace-animateur" hidden>
+      <h1>Espace animateur</h1>
+      <form id="connexion-animateur">
+        <label for="token-animateur">Token animateur</label>
+        <input
+          id="token-animateur"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <button type="submit">Se connecter</button>
+      </form>
+      <p id="message-animateur" role="status" aria-live="polite"></p>
+    </main>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
+      const espaceParticipant = document.querySelector("#espace-participant");
+      const espaceAnimateur = document.querySelector("#espace-animateur");
+      const estPageAnimateur = window.location.pathname === "/admin";
+
+      if (estPageAnimateur) {
+        document.title = "Espace animateur";
+        espaceParticipant.hidden = true;
+        espaceAnimateur.hidden = false;
+      }
+
       const formulaire = document.querySelector("#connexion");
       const champPseudo = document.querySelector("#pseudo");
       const message = document.querySelector("#message");
@@ -36,7 +64,13 @@
       const champSalle = document.querySelector("#nom-salle");
       const salleActuelle = document.querySelector("#salle-actuelle");
       const listePresences = document.querySelector("#liste-presences");
+      const formulaireAnimateur = document.querySelector(
+        "#connexion-animateur",
+      );
+      const champToken = document.querySelector("#token-animateur");
+      const messageAnimateur = document.querySelector("#message-animateur");
       let socket;
+      let socketAnimateur;
 
       formulaire.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -88,6 +122,28 @@
         }
 
         socket.emit("rejoindre-salle", champSalle.value);
+      });
+
+      formulaireAnimateur.addEventListener("submit", (event) => {
+        event.preventDefault();
+        messageAnimateur.textContent = "Vérification du token...";
+
+        if (socketAnimateur) socketAnimateur.disconnect();
+
+        socketAnimateur = io("/admin", {
+          auth: { token: champToken.value },
+          transports: ["websocket"],
+        });
+
+        socketAnimateur.on("connect", () => {
+          messageAnimateur.textContent = "Accès animateur autorisé.";
+          formulaireAnimateur.hidden = true;
+        });
+
+        socketAnimateur.on("connect_error", (error) => {
+          messageAnimateur.textContent = error.message;
+          socketAnimateur.disconnect();
+        });
       });
     </script>
   </body>
