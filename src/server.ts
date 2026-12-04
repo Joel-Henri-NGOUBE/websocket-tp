@@ -3,16 +3,27 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import type { Participant } from "./types.js";
 
+interface EvenementsClient {
+    "rejoindre-salle": (nomSalle: unknown) => void;
+}
+
+interface EvenementsServeur {
+    "salle-rejointe": (nomSalle: string) => void;
+    "erreur-salle": (message: string) => void;
+}
+
 interface DonneesSocket {
     participant: Participant;
 }
+
+const salles = ["salle-1", "salle-2", "salle-3"] as const;
 
 const app = express();
 app.use(express.json());
 app.use(express.static("public"));
 
 const server = createServer(app);
-const io = new Server<never, never, never, DonneesSocket>(server, {
+const io = new Server<EvenementsClient, EvenementsServeur, never, DonneesSocket>(server, {
     transports: ["websocket"],
 });
 const pseudosConnectes: string[] = [];
@@ -41,6 +52,22 @@ io.use((socket, next) => {
 });
 
 io.on("connection", (socket) => {
+    socket.on("rejoindre-salle", (nomSalle) => {
+        const salle = salles.find((salleDisponible) => salleDisponible === nomSalle);
+
+        if (salle === undefined) {
+            socket.emit("erreur-salle", "Cette salle n'existe pas.");
+            return;
+        }
+
+        const ancienneSalle = socket.data.participant.room;
+        if (ancienneSalle !== null) socket.leave(ancienneSalle);
+
+        socket.join(salle);
+        socket.data.participant.room = salle;
+        socket.emit("salle-rejointe", salle);
+    });
+
     socket.on("disconnect", () => {
         const index = pseudosConnectes.indexOf(socket.data.participant.pseudo);
         if (index !== -1) pseudosConnectes.splice(index, 1);

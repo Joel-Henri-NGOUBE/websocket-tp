@@ -13,12 +13,26 @@
       <button type="submit">Se connecter</button>
     </form>
     <p id="message" role="status" aria-live="polite"></p>
+    <form id="rejoindre-salle" hidden>
+      <label for="nom-salle">Choisir une salle</label>
+      <select id="nom-salle" required>
+        <option value="">Sélectionner une salle</option>
+        <option value="Salle 1">Salle 1</option>
+        <option value="Salle 2">Salle 2</option>
+        <option value="Salle 3">Salle 3</option>
+      </select>
+      <button type="submit">Rejoindre ou changer de salle</button>
+    </form>
+    <p id="salle-actuelle" role="status" aria-live="polite"></p>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
       const formulaire = document.querySelector("#connexion");
       const champPseudo = document.querySelector("#pseudo");
       const message = document.querySelector("#message");
+      const formulaireSalle = document.querySelector("#rejoindre-salle");
+      const champSalle = document.querySelector("#nom-salle");
+      const salleActuelle = document.querySelector("#salle-actuelle");
       let socket;
 
       formulaire.addEventListener("submit", (event) => {
@@ -34,12 +48,33 @@
 
         socket.on("connect", () => {
           message.textContent = "Vous êtes connecté.";
+          formulaire.hidden = true;
+          formulaireSalle.hidden = false;
         });
 
         socket.on("connect_error", (error) => {
           message.textContent = error.message;
           socket.disconnect();
         });
+
+        socket.on("salle-rejointe", (nomSalle) => {
+          salleActuelle.textContent = `Salle actuelle : ${nomSalle}`;
+        });
+
+        socket.on("erreur-salle", (erreur) => {
+          message.textContent = erreur;
+        });
+      });
+
+      formulaireSalle.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        if (!socket || !socket.connected) {
+          message.textContent = "Vous devez être connecté.";
+          return;
+        }
+
+        socket.emit("rejoindre-salle", champSalle.value);
       });
     </script>
   </body>
