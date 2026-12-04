@@ -17,13 +17,15 @@
       <label for="nom-salle">Choisir une salle</label>
       <select id="nom-salle" required>
         <option value="">Sélectionner une salle</option>
-        <option value="Salle 1">Salle 1</option>
-        <option value="Salle 2">Salle 2</option>
-        <option value="Salle 3">Salle 3</option>
+        <option value="salle-1">Salle 1</option>
+        <option value="salle-2">Salle 2</option>
+        <option value="salle-3">Salle 3</option>
       </select>
       <button type="submit">Rejoindre ou changer de salle</button>
     </form>
     <p id="salle-actuelle" role="status" aria-live="polite"></p>
+    <h2>Présents dans cette salle</h2>
+    <ul id="liste-presences" aria-live="polite"></ul>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
@@ -33,6 +35,7 @@
       const formulaireSalle = document.querySelector("#rejoindre-salle");
       const champSalle = document.querySelector("#nom-salle");
       const salleActuelle = document.querySelector("#salle-actuelle");
+      const listePresences = document.querySelector("#liste-presences");
       let socket;
 
       formulaire.addEventListener("submit", (event) => {
@@ -63,6 +66,16 @@
 
         socket.on("erreur-salle", (erreur) => {
           message.textContent = erreur;
+        });
+
+        socket.on("liste-presences", (pseudos) => {
+          listePresences.replaceChildren();
+
+          for (const pseudo of pseudos) {
+            const element = document.createElement("li");
+            element.textContent = pseudo;
+            listePresences.append(element);
+          }
         });
       });
 

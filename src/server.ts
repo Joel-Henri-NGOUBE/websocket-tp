@@ -10,6 +10,7 @@ interface EvenementsClient {
 interface EvenementsServeur {
     "salle-rejointe": (nomSalle: string) => void;
     "erreur-salle": (message: string) => void;
+    "liste-presences": (pseudos: string[]) => void;
 }
 
 interface DonneesSocket {
@@ -27,6 +28,15 @@ const io = new Server<EvenementsClient, EvenementsServeur, never, DonneesSocket>
     transports: ["websocket"],
 });
 const pseudosConnectes: string[] = [];
+const participants: Participant[] = [];
+
+function envoyerListePresences(nomSalle: string) {
+    const pseudos = participants
+        .filter((participant) => participant.room === nomSalle)
+        .map((participant) => participant.pseudo);
+
+    io.to(nomSalle).emit("liste-presences", pseudos);
+}
 
 io.use((socket, next) => {
     const pseudoRecu: unknown = socket.handshake.auth.pseudo;
@@ -52,6 +62,8 @@ io.use((socket, next) => {
 });
 
 io.on("connection", (socket) => {
+    participants.push(socket.data.participant);
+
     socket.on("rejoindre-salle", (nomSalle) => {
         const salle = salles.find((salleDisponible) => salleDisponible === nomSalle);
 
@@ -61,14 +73,28 @@ io.on("connection", (socket) => {
         }
 
         const ancienneSalle = socket.data.participant.room;
-        if (ancienneSalle !== null) socket.leave(ancienneSalle);
+        if (ancienneSalle !== null && ancienneSalle !== salle) {
+            socket.leave(ancienneSalle);
+            socket.data.participant.room = null;
+            envoyerListePresences(ancienneSalle);
+        }
 
         socket.join(salle);
         socket.data.participant.room = salle;
         socket.emit("salle-rejointe", salle);
+        envoyerListePresences(salle);
     });
 
     socket.on("disconnect", () => {
+        const salle = socket.data.participant.room;
+        if (salle !== null) {
+            socket.data.participant.room = null;
+            envoyerListePresences(salle);
+        }
+
+        const indexParticipant = participants.indexOf(socket.data.participant);
+        if (indexParticipant !== -1) participants.splice(indexParticipant, 1);
+
         const index = pseudosConnectes.indexOf(socket.data.participant.pseudo);
         if (index !== -1) pseudosConnectes.splice(index, 1);
     });
