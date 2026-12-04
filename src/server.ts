@@ -1,11 +1,12 @@
 import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
-import type { Participant, Poll } from "./types.js";
+import type { Participant, Poll, Vote } from "./types.js";
 
 interface EvenementsClient {
     "rejoindre-salle": (nomSalle: unknown) => void;
     "ouvrir-sondage": (donnees: unknown) => void;
+    "cloturer-sondage": (nomSalle: unknown) => void;
 }
 
 interface EvenementsServeur {
@@ -14,6 +15,8 @@ interface EvenementsServeur {
     "liste-presences": (pseudos: string[]) => void;
     "sondage-ouvert": (sondage: Poll) => void;
     "erreur-sondage": (message: string) => void;
+    "sondage-cloture": (resultats: ResultatsFinaux) => void;
+    "resultats-finaux": (resultats: ResultatsFinaux) => void;
 }
 
 interface DonneesSocket {
@@ -26,8 +29,16 @@ interface DemandeSondage {
     choices: unknown;
 }
 
+interface ResultatsFinaux {
+    pollId: Poll["id"];
+    room: Poll["room"];
+    question: Poll["question"];
+    choices: { choice: string; votes: number }[];
+}
+
 const salles = ["salle-1", "salle-2", "salle-3"] as const;
 const sondages: Poll[] = [];
+const votes: Vote[] = [];
 let prochainIdSondage = 1;
 
 function estListeDeChoix(valeur: unknown): valeur is string[] {
@@ -114,6 +125,40 @@ animateurs.on("connection", (socket) => {
         prochainIdSondage += 1;
         sondages.push(sondage);
         socket.emit("sondage-ouvert", sondage);
+    });
+
+    socket.on("cloturer-sondage", (nomSalle) => {
+        const salle = salles.find((salleDisponible) => salleDisponible === nomSalle);
+
+        if (salle === undefined) {
+            socket.emit("erreur-sondage", "La salle sélectionnée est invalide.");
+            return;
+        }
+
+        const sondage = sondages.find(
+            (sondageOuvert) => sondageOuvert.room === salle && sondageOuvert.open,
+        );
+
+        if (!sondage) {
+            socket.emit("erreur-sondage", "Aucun sondage ouvert dans cette salle.");
+            return;
+        }
+
+        sondage.open = false;
+        const resultats: ResultatsFinaux = {
+            pollId: sondage.id,
+            room: sondage.room,
+            question: sondage.question,
+            choices: sondage.choices.map((choice) => ({
+                choice,
+                votes: votes.filter(
+                    (vote) => vote.pollId === sondage.id && vote.choice === choice,
+                ).length,
+            })),
+        };
+
+        io.to(salle).emit("resultats-finaux", resultats);
+        socket.emit("sondage-cloture", resultats);
     });
 });
 

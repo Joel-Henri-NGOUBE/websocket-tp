@@ -28,6 +28,11 @@
       <p id="salle-actuelle" role="status" aria-live="polite"></p>
       <h2>Présents dans cette salle</h2>
       <ul id="liste-presences" aria-live="polite"></ul>
+      <section id="section-resultats" hidden>
+        <h2>Résultats finaux</h2>
+        <p id="question-resultats"></p>
+        <ul id="liste-resultats"></ul>
+      </section>
     </main>
 
     <main id="espace-animateur" hidden>
@@ -57,6 +62,16 @@
         <textarea id="choix-sondage" rows="4" required></textarea>
         <button type="submit">Ouvrir le sondage</button>
       </form>
+      <form id="cloturer-sondage" hidden>
+        <label for="salle-a-cloturer">Salle à clôturer</label>
+        <select id="salle-a-cloturer" required>
+          <option value="">Sélectionner une salle</option>
+          <option value="salle-1">Salle 1</option>
+          <option value="salle-2">Salle 2</option>
+          <option value="salle-3">Salle 3</option>
+        </select>
+        <button type="submit">Clôturer le sondage</button>
+      </form>
     </main>
 
     <script src="/socket.io/socket.io.js"></script>
@@ -78,6 +93,9 @@
       const champSalle = document.querySelector("#nom-salle");
       const salleActuelle = document.querySelector("#salle-actuelle");
       const listePresences = document.querySelector("#liste-presences");
+      const sectionResultats = document.querySelector("#section-resultats");
+      const questionResultats = document.querySelector("#question-resultats");
+      const listeResultats = document.querySelector("#liste-resultats");
       const formulaireAnimateur = document.querySelector(
         "#connexion-animateur",
       );
@@ -87,6 +105,8 @@
       const salleSondage = document.querySelector("#salle-sondage");
       const questionSondage = document.querySelector("#question-sondage");
       const choixSondage = document.querySelector("#choix-sondage");
+      const formulaireCloture = document.querySelector("#cloturer-sondage");
+      const salleACloturer = document.querySelector("#salle-a-cloturer");
       let socket;
       let socketAnimateur;
 
@@ -129,6 +149,18 @@
             listePresences.append(element);
           }
         });
+
+        socket.on("resultats-finaux", (resultats) => {
+          sectionResultats.hidden = false;
+          questionResultats.textContent = resultats.question;
+          listeResultats.replaceChildren();
+
+          for (const resultat of resultats.choices) {
+            const element = document.createElement("li");
+            element.textContent = `${resultat.choice} : ${resultat.votes} vote(s)`;
+            listeResultats.append(element);
+          }
+        });
       });
 
       formulaireSalle.addEventListener("submit", (event) => {
@@ -157,6 +189,7 @@
           messageAnimateur.textContent = "Accès animateur autorisé.";
           formulaireAnimateur.hidden = true;
           formulaireSondage.hidden = false;
+          formulaireCloture.hidden = false;
         });
 
         socketAnimateur.on("connect_error", (error) => {
@@ -166,6 +199,10 @@
 
         socketAnimateur.on("sondage-ouvert", (sondage) => {
           messageAnimateur.textContent = `Sondage ${sondage.id} ouvert dans ${sondage.room}.`;
+        });
+
+        socketAnimateur.on("sondage-cloture", (resultats) => {
+          messageAnimateur.textContent = `Sondage ${resultats.pollId} clôturé dans ${resultats.room}.`;
         });
 
         socketAnimateur.on("erreur-sondage", (erreur) => {
@@ -193,6 +230,19 @@
           choices: choix,
         });
         messageAnimateur.textContent = "Ouverture du sondage...";
+      });
+
+      formulaireCloture.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        if (!socketAnimateur || !socketAnimateur.connected) {
+          messageAnimateur.textContent =
+            "Vous devez être connecté comme animateur.";
+          return;
+        }
+
+        socketAnimateur.emit("cloturer-sondage", salleACloturer.value);
+        messageAnimateur.textContent = "Clôture du sondage...";
       });
     </script>
   </body>
