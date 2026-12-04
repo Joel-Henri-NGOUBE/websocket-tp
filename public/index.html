@@ -85,6 +85,12 @@
         </select>
         <button type="submit">Clôturer le sondage</button>
       </form>
+      <section id="section-resultats-animateur" hidden>
+        <h2 id="titre-resultats-animateur">Résultats en direct</h2>
+        <p id="salle-resultats-animateur"></p>
+        <p id="question-resultats-animateur"></p>
+        <ul id="liste-resultats-animateur"></ul>
+      </section>
     </main>
 
     <script src="/socket.io/socket.io.js"></script>
@@ -132,6 +138,21 @@
       const choixSondage = document.querySelector("#choix-sondage");
       const formulaireCloture = document.querySelector("#cloturer-sondage");
       const salleACloturer = document.querySelector("#salle-a-cloturer");
+      const sectionResultatsAnimateur = document.querySelector(
+        "#section-resultats-animateur",
+      );
+      const titreResultatsAnimateur = document.querySelector(
+        "#titre-resultats-animateur",
+      );
+      const salleResultatsAnimateur = document.querySelector(
+        "#salle-resultats-animateur",
+      );
+      const questionResultatsAnimateur = document.querySelector(
+        "#question-resultats-animateur",
+      );
+      const listeResultatsAnimateur = document.querySelector(
+        "#liste-resultats-animateur",
+      );
       let socket;
       let socketAnimateur;
       let sondageActuelId = null;
@@ -312,6 +333,24 @@
 
         socketAnimateur.on("sondage-cloture", (resultats) => {
           messageAnimateur.textContent = `Sondage ${resultats.pollId} clôturé dans ${resultats.room}.`;
+        });
+
+        socketAnimateur.on("sondage-actuel", (sondage) => {
+          if (sondage === null) return;
+
+          sectionResultatsAnimateur.hidden = false;
+          titreResultatsAnimateur.textContent = "Résultats en direct";
+          salleResultatsAnimateur.textContent = `Salle : ${sondage.room}`;
+          questionResultatsAnimateur.textContent = sondage.question;
+          afficherChoixEtResultats(listeResultatsAnimateur, sondage.choices);
+        });
+
+        socketAnimateur.on("resultats-finaux", (resultats) => {
+          sectionResultatsAnimateur.hidden = false;
+          titreResultatsAnimateur.textContent = "Résultats finaux";
+          salleResultatsAnimateur.textContent = `Salle : ${resultats.room}`;
+          questionResultatsAnimateur.textContent = resultats.question;
+          afficherChoixEtResultats(listeResultatsAnimateur, resultats.choices);
         });
 
         socketAnimateur.on("erreur-sondage", (erreur) => {

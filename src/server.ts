@@ -155,8 +155,11 @@ animateurs.on("connection", (socket) => {
         };
         prochainIdSondage += 1;
         sondages.push(sondage);
+        socket.join(salle);
         socket.emit("sondage-ouvert", sondage);
-        io.to(salle).emit("sondage-actuel", creerEtatSondage(sondage));
+        const etat = creerEtatSondage(sondage);
+        io.to(salle).emit("sondage-actuel", etat);
+        animateurs.to(salle).emit("sondage-actuel", etat);
     });
 
     socket.on("cloturer-sondage", (nomSalle) => {
@@ -181,6 +184,8 @@ animateurs.on("connection", (socket) => {
 
         io.to(salle).emit("resultats-finaux", resultats);
         io.to(salle).emit("sondage-actuel", null);
+        animateurs.to(salle).emit("resultats-finaux", resultats);
+        animateurs.to(salle).emit("sondage-actuel", null);
         socket.emit("sondage-cloture", resultats);
     });
 });
@@ -294,7 +299,9 @@ io.on("connection", (socket) => {
             choice: demande.choice,
         });
         socket.emit("vote-accepte", sondage.id);
-        io.to(sondage.room).emit("sondage-actuel", creerEtatSondage(sondage));
+        const etat = creerEtatSondage(sondage);
+        io.to(sondage.room).emit("sondage-actuel", etat);
+        animateurs.to(sondage.room).emit("sondage-actuel", etat);
     });
 
     socket.on("disconnect", () => {
